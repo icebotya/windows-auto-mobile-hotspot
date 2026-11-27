@@ -1,3 +1,11 @@
 # 运行日志，含本机热点名称与密码，切勿提交
 *.log
 hotspot.log
+
+# 安装时按本机情况生成的文件（开关选择 + 无窗口启动器）
+hotspot.config.json
+run-hidden.vbs
+
+# 系统垃圾
+Thumbs.db
+desktop.ini

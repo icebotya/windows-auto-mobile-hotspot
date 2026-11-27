@@ -24,6 +24,25 @@ if ((Test-Path -LiteralPath $LogFile) -and ((Get-Item -LiteralPath $LogFile).Len
     Set-Content -LiteralPath $LogFile -Value $tail -Encoding UTF8
 }
 
+# ===== 开关 =====
+# hotspot.config.json 里写 { "Enabled": true } 或 { "Enabled": false }
+# 文件不存在或没写 Enabled 时，默认视为开启
+$ConfigFile = Join-Path $PSScriptRoot 'hotspot.config.json'
+$Enabled = $true
+if (Test-Path -LiteralPath $ConfigFile) {
+    try {
+        $hc = Get-Content -LiteralPath $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($null -ne $hc.Enabled) { $Enabled = [bool]$hc.Enabled }
+    }
+    catch {
+        # 配置读坏了按默认开启处理，不让一个坏文件把功能卡死
+    }
+}
+if (-not $Enabled) {
+    # 用户关掉了自动开热点：直接退出，不写日志、不做任何事
+    exit 0
+}
+
 function Get-TetheringState {
     param($Manager)
     return $Manager.TetheringOperationalState.ToString()
