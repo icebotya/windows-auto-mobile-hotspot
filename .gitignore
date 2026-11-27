@@ -9,3 +9,4 @@ run-hidden.vbs
 # 系统垃圾
 Thumbs.db
 desktop.ini
+task-backup*.xml
