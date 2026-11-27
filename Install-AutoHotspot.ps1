@@ -45,16 +45,52 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
 }
 
-$Action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $VbsPath + '"')
-$TriggerLogon = New-ScheduledTaskTrigger -AtLogOn -User $User
-$TriggerLogon.Delay = 'PT20S'
-$TriggerRepeat = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 30)
-$Principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited
-$Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-    -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 35)
+# 三个触发时机：登录后 20 秒 / 网络连接事件后 20 秒 / 每 30 分钟复查
+$Sub = '&lt;QueryList&gt;&lt;Query Id="0" Path="Microsoft-Windows-NetworkProfile/Operational"&gt;' +
+'&lt;Select Path="Microsoft-Windows-NetworkProfile/Operational"&gt;*[System[(EventID=10000)]]&lt;/Select&gt;' +
+'&lt;/Query&gt;&lt;/QueryList&gt;'
+$Start = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+$TaskXml = @"
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Author>$User</Author>
+    <Description>联网后自动开热点：开机/插网线时触发，之后每 30 分钟复查（无窗口）</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><UserId>$User</UserId><Delay>PT20S</Delay></LogonTrigger>
+    <EventTrigger><Enabled>true</Enabled><Subscription>$Sub</Subscription><Delay>PT20S</Delay></EventTrigger>
+    <TimeTrigger>
+      <StartBoundary>$Start</StartBoundary><Enabled>true</Enabled>
+      <Repetition><Interval>PT30M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author"><UserId>$User</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT35M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec><Command>wscript.exe</Command><Arguments>"$VbsPath"</Arguments></Exec>
+  </Actions>
+</Task>
+"@
 
-Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger @($TriggerLogon, $TriggerRepeat) -Principal $Principal -Settings $Settings `
-    -Description '开机登录后：没网时每25秒检测，一联网立刻开热点；之后每30分钟复查，已开则直接退出（无窗口）' -Force | Out-Null
+Register-ScheduledTask -TaskName $TaskName -Xml $TaskXml -Force | Out-Null
 
 if (-not $enabled) { Disable-ScheduledTask -TaskName $TaskName | Out-Null }
 

@@ -50,7 +50,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-AutoHotspot.ps1
 
 1. 写 `hotspot.config.json`（开关，**默认开启**，安装时会问你一次，回车即开）
 2. 生成 `run-hidden.vbs`（无窗口启动器）
-3. 注册计划任务 `AutoMobileHotspot`：**登录后延迟 20 秒触发一次 + 每 30 分钟重复一次**，动作是 `wscript.exe` 调用那个 vbs
+3. 注册计划任务 `AutoMobileHotspot`，**三个触发时机**：
+   - 登录后 20 秒
+   - 网络连接事件（`Microsoft-Windows-NetworkProfile/Operational` 事件 ID 10000）后 20 秒 —— 插网线、连上 WiFi 立刻响应
+   - 每 30 分钟复查一次
+
+   动作都是 `wscript.exe` 调用那个 vbs，所以不会闪黑框。
 
 ## 开关（默认开）
 
